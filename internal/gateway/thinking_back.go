@@ -28,6 +28,12 @@ var thinkingBackRefusal = lazyre.New("(?i)`?(?:content\\[\\]\\.thinking|reasonin
 // API requires ("Missing required parameter: 'messages'") isn't one.
 var reasoningBackWords = lazyre.New(`(?i)\breasoning_content\b[^"]{0,40}\b(?:is (?:missing|required)|must be (?:passed|provided|included))|\b(?:missing|required)\b[^"]{0,80}\breasoning_content\b`)
 
+var responsesReasoningTextWords = lazyre.New(`(?i)reasoning_text[^\n]{0,120}(must be passed|passed back|required|missing)`)
+
+func responsesReasoningTextRefused(status int, body []byte) bool {
+	return status == http.StatusBadRequest && responsesReasoningTextWords.Match(wordsOf(body))
+}
+
 // reasoningBackRefused says a model turned the request away for an
 // earlier turn's reasoning it didn't have: a demand of that model's on the
 // history, which another member's model, that asks nothing of the kind,

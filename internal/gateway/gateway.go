@@ -7355,6 +7355,16 @@ func (s *Server) forward(ctx context.Context, p provider.Provider, to provider.P
 		res.Body.Close()
 		res, err = s.forwardOnce(ctx, p, to, path, body, in)
 	}
+	if err == nil && to == provider.Responses && replaysReasoning(modelOf(body), p.VendorHost()) && res.StatusCode == http.StatusBadRequest {
+		b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+		res.Body.Close()
+		res.Body = io.NopCloser(bytes.NewReader(b))
+		if responsesReasoningTextRefused(res.StatusCode, b) {
+			if next, ok := withResponsesContinuation(body); ok {
+				res, err = s.forwardOnce(ctx, p, to, path, p.Prepare(next), in)
+			}
+		}
+	}
 	if err == nil && (res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusBadRequest) && p.Retries() {
 		// an account that can mend what the refusal names (a Factory org
 		// the server won't take; a model Copilot's Auto picked that the

@@ -1292,6 +1292,60 @@ func withReasoningText(body []byte) []byte {
 	return nb
 }
 
+const responsesContinuation = "Continue the pending request using the tool results above. Do not repeat completed tool calls."
+
+func withResponsesContinuation(body []byte) ([]byte, bool) {
+	var q map[string]json.RawMessage
+	if decodeJSONView(body, &q) != nil {
+		return body, false
+	}
+	items, ok := inputList(q["input"])
+	if !ok || len(items) == 0 {
+		return body, false
+	}
+	lastOutput := -1
+	for i, raw := range items {
+		var it struct {
+			Type    string `json:"type"`
+			Role    string `json:"role"`
+			Content []struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"content"`
+		}
+		if decodeJSONView(raw, &it) != nil {
+			continue
+		}
+		if strings.HasSuffix(it.Type, "_output") {
+			lastOutput = i
+		}
+		if i > lastOutput && it.Type == "message" && it.Role == "user" {
+			for _, part := range it.Content {
+				if part.Type == "input_text" && part.Text == responsesContinuation {
+					return body, false
+				}
+			}
+		}
+	}
+	if lastOutput < 0 {
+		return body, false
+	}
+	boundary, _ := json.Marshal(map[string]any{
+		"type":    "message",
+		"role":    "user",
+		"content": []map[string]string{{"type": "input_text", "text": responsesContinuation}},
+	})
+	items = append(items, nil)
+	copy(items[lastOutput+2:], items[lastOutput+1:])
+	items[lastOutput+1] = boundary
+	q["input"], _ = json.Marshal(items)
+	nb, err := marshalJSON(q)
+	if err != nil {
+		return body, false
+	}
+	return nb, true
+}
+
 // stepKind is what a Responses input item is to a step of the model's: its
 // reasoning, something it said or a call it made, what answered a call, or
 // a message of the user's (or the system's) that starts a turn.

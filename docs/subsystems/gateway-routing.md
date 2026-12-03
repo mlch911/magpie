@@ -4113,6 +4113,20 @@ reads every system message (`systemRaw`). `TestChatLateSystemKeepsTheCachedPrefi
 and `TestChatLateSystemOnGeminiAndRules` check it on the Messages,
 Responses and Gemini builds.
 
+### A DeepSeek Responses handoff after tool results
+
+When a Responses request is sent to a DeepSeek model and the upstream returns
+HTTP 400 containing its `reasoning_text` handoff refusal, `forward` retries the
+same upstream once when the input contains a tool output. The retry keeps the
+original calls, call ids and outputs, and inserts one user input item after the
+latest tool output. Its text asks the model to continue the pending request
+without repeating completed calls (`responsesContinuation` in
+[`responses.go`](../../internal/gateway/responses.go)). An existing identical
+boundary is reused, so a later retry does not duplicate it. Other Responses
+requests and other upstream errors keep their existing retry and fallback
+behavior. `TestDeepSeekResponsesTakesOverToolTurn` covers streamed and whole
+Responses replies with an ordered routing group and an `httptest` upstream.
+
 ## A Responses WebSocket
 
 Codex speaks Responses over a WebSocket to its own provider, which magpie's
